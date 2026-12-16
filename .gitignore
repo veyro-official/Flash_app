@@ -1,0 +1,28 @@
+@veyro_official
+
+Служебные папки ИИ-ассистентов и редакторов
+
+.opencode/
+.vscode/
+.idea/
+.cursor/
+.windsurf/
+
+Локальные переменные и секреты
+
+.env
+.env.local
+*.pem
+*.key
+
+Зависимости и логи
+
+node_modules/
+npm-debug.log*
+yarn-error.log*
+
+Системные файлы ОС
+
+.DS_Store
+Thumbs.db
+desktop.ini

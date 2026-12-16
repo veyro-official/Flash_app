@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#ff6a00" />
+  <title>Флеш Парк — Прятки в батутном центре</title>
+  <link rel="stylesheet" href="styles.css" />
+  <!-- Google reCAPTCHA Enterprise (для Firebase App Check) -->
+  <script src="https://www.google.com/recaptcha/enterprise.js?render=6LeTwEcuAAAAAGNL43YpbEEnU3cblRTox33rTcmA" async defer></script>
+  <!-- Firebase Compat SDK (простое подключение без сборщика для Vanilla ES6+) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+</head>
+<body class="theme-light">
+  <div id="app" class="app-container">
+    <!-- Шапка приложения -->
+    <header id="top-bar" class="top-bar hidden">
+      <div class="brand">
+        <span class="brand-badge">⚡</span>
+        <span class="brand-title">ФЛЕШ ПАРК</span>
+      </div>
+      <div id="top-bar-actions" class="top-bar-actions">
+        <button id="btn-sound-toggle" class="icon-btn" title="Звук" aria-label="Звук">🔊</button>
+        <button id="btn-admin-devices" class="btn btn-admin btn-sm hidden" title="Устройства">
+          📱 Устройства
+          <span id="admin-devices-badge" class="devices-badge hidden">1</span>
+        </button>
+        <button id="btn-global-admin" class="btn btn-admin btn-sm hidden" title="Админ-панель">🛡️ Админ</button>
+        <button id="btn-leave-room" class="btn btn-danger btn-sm hidden">Покинуть игру</button>
+      </div>
+    </header>
+
+    <!-- 1. ЭКРАН РЕГИСТРАЦИИ / ВХОДА -->
+    <section id="screen-auth" class="screen active">
+      <div class="hero-header">
+        <div class="logo-pill">⚡ ФЛЕШ ПАРК • ARENA</div>
+        <h1>Прятки в батутном центре</h1>
+        <p class="subtitle">Синхронизация ролей, таймеров и звонков в реальном времени</p>
+      </div>
+
+      <form id="auth-form" class="card form-card" novalidate>
+        <h2>Вход или регистрация</h2>
+        <p class="hint">Если профиль уже сохранён на устройстве, введите ник и код-пароль или используйте автологин.</p>
+
+        <div class="form-group">
+          <label for="auth-name">Имя <span class="badge-muted">личное, никому не видно</span></label>
+          <input type="text" id="auth-name" name="name" placeholder="Например: Алексей" autocomplete="name" required />
+        </div>
+
+        <div class="form-group">
+          <label for="auth-nick">Ник <span class="badge-info">публичный в комнате</span></label>
+          <input type="text" id="auth-nick" name="nick" placeholder="Например: TrampolineKing" maxlength="20" autocomplete="username" required />
+          <small class="field-hint">Латиница, цифры и подчёркивания (3–20 символов). Должен быть уникальным.</small>
+        </div>
+
+        <div class="form-group">
+          <label for="auth-password">Код-пароль <span class="badge-muted">защита профиля</span></label>
+          <input type="password" id="auth-password" name="password" placeholder="Минимум 4 символа" autocomplete="current-password" required />
+        </div>
+
+        <div class="form-group">
+          <label for="auth-tg">Telegram-username <span class="badge-muted">опционально</span></label>
+          <input type="text" id="auth-tg" name="telegram" placeholder="@username" autocomplete="off" />
+          <small class="field-hint">Используется для поиска друзей и приглашений (не для звонков).</small>
+        </div>
+
+        <div id="auth-error" class="alert alert-error hidden"></div>
+
+        <button type="submit" class="btn btn-primary btn-lg btn-block">Войти в игру</button>
+      </form>
+    </section>
+
+    <!-- 2. ГЛАВНЫЙ ЭКРАН (ЛОББИ) -->
+    <section id="screen-lobby" class="screen">
+      <div class="card profile-card">
+        <div id="lobby-avatar" class="avatar">⚡</div>
+        <div class="profile-meta">
+          <div class="profile-nick-row">
+            <span id="lobby-nick" class="profile-nick">Игрок</span>
+            <span id="lobby-admin-badge" class="badge-admin hidden">ADMIN</span>
+          </div>
+          <div id="lobby-tg" class="profile-tg">@telegram не указан</div>
+        </div>
+        <button id="btn-logout" class="btn btn-ghost btn-sm">Выйти</button>
+      </div>
+
+      <div class="lobby-actions">
+        <button id="btn-go-create-room" class="btn btn-primary btn-xl">
+          <span class="btn-icon">🏟️</span>
+          <span>Начать играть</span>
+        </button>
+
+        <div class="card join-card">
+          <label for="join-room-code" class="join-label">Войти по коду комнаты</label>
+          <div class="join-row">
+            <input
+              type="text"
+              id="join-room-code"
+              class="code-input"
+              placeholder="A1B2C3"
+              maxlength="6"
+              autocapitalize="characters"
+            />
+            <button id="btn-join-room" class="btn btn-secondary">Войти</button>
+          </div>
+          <div id="lobby-error" class="alert alert-error hidden"></div>
+        </div>
+
+        <button id="btn-lobby-admin" class="btn btn-admin btn-lg hidden">
+          🛡️ Админ-панель
+        </button>
+      </div>
+    </section>
+
+    <!-- 3. ЭКРАН СОЗДАНИЯ КОМНАТЫ -->
+    <section id="screen-create-room" class="screen">
+      <div class="screen-header-row">
+        <button id="btn-back-to-lobby" class="btn btn-ghost btn-sm">← Назад</button>
+        <h2>Создание комнаты</h2>
+      </div>
+
+      <div class="card">
+        <div class="room-code-box">
+          <span class="room-code-label">Код комнаты</span>
+          <div class="room-code-value-row">
+            <strong id="create-room-code" class="room-code-value">------</strong>
+            <button id="btn-copy-code" type="button" class="btn btn-ghost btn-sm">Копировать</button>
+          </div>
+        </div>
+
+        <button id="btn-invite-friends-to-lobby" type="button" class="btn btn-secondary btn-block hidden" style="margin-bottom:12px;">
+          👥 Пригласить друзей в лобби
+        </button>
+
+        <div class="form-group">
+          <label for="room-max-players">Количество игроков: <strong id="max-players-label">8</strong></label>
+          <input type="range" id="room-max-players" min="2" max="20" value="8" class="slider" />
+          <div class="range-bounds"><span>2</span><span>10</span><span>20</span></div>
+        </div>
+
+        <div class="form-group">
+          <label for="room-mode">Режим игры</label>
+          <label style="display:flex;align-items:center;gap:8px;font-weight:700;margin-bottom:8px;cursor:pointer;">
+            <input type="checkbox" id="room-random-mode" />
+            <span>Рандомный режим</span>
+          </label>
+          <select id="room-mode" class="select-input">
+            <option value="classic">Обычный — 1 вода, остальные прячущиеся</option>
+            <option value="zombie">Зомби — найденные становятся «зомби» и ищут вместе с водой</option>
+            <option value="double_seeker">Двойной искатель — 2 воды, не знают друг о друге</option>
+            <option value="chaos">Хаос — роли рандомятся каждые 3 минуты (вода меняется)</option>
+          </select>
+          <p id="room-mode-desc" class="mode-desc"></p>
+        </div>
+
+        <div class="form-group">
+          <div class="players-header">
+            <span>Подключённые игроки</span>
+            <span id="room-players-count" class="badge-info">0 / 8</span>
+          </div>
+          <ul id="room-players-list" class="players-list"></ul>
+        </div>
+
+        <div id="room-error" class="alert alert-error hidden"></div>
+
+        <button id="btn-start-game" class="btn btn-success btn-xl btn-block" disabled>
+          🚀 Начать игру
+        </button>
+        <p id="host-wait-hint" class="hint center-text">
+          Начать игру может создатель комнаты (или админ), когда наберётся минимум 2 игрока и все будут готовы.
+        </p>
+      </div>
+    </section>
+
+    <!-- 4. ЭКРАН РАЗДАЧИ РОЛЕЙ (РУЛЕТКА) -->
+    <section id="screen-role-reveal" class="screen dark-screen">
+      <div class="role-reveal-wrapper">
+        <div id="roulette-status" class="roulette-status">Крутим рулетку ролей...</div>
+
+        <div id="roulette-card" class="role-card roulette-spinning">
+          <div id="roulette-emoji" class="role-emoji">🎰</div>
+          <div id="roulette-title" class="role-title">Определение роли</div>
+          <p id="roulette-desc" class="role-desc">Подождите несколько секунд...</p>
+        </div>
+
+        <div id="role-counts-box" class="card dark-card">
+          <h3>Распределение ролей в комнате</h3>
+          <div id="role-counts-grid" class="role-counts-grid"></div>
+        </div>
+
+        <button id="btn-enter-game-screen" class="btn btn-primary btn-xl btn-block hidden">
+          Перейти к игре →
+        </button>
+      </div>
+    </section>
+
+    <!-- 5 & 6. ИГРОВОЙ ЭКРАН (ВОДА / ПРЯЧУЩИЙСЯ / ЗОМБИ) -->
+    <section id="screen-game" class="screen dark-screen">
+      <div class="game-top-card">
+        <div class="game-role-row">
+          <span id="game-my-role-badge" class="role-pill">🟢 Прячущийся</span>
+          <span id="game-mode-badge" class="mode-pill">Обычный</span>
+          <button id="btn-show-mode-rules" type="button" class="btn btn-ghost btn-sm" title="Правила режима" aria-label="Правила режима" style="padding:2px 8px;font-size:16px;line-height:1;min-width:0;">📜</button>
+        </div>
+
+        <div class="timer-block">
+          <div id="game-timer-label" class="timer-label">До первого оповещения воды</div>
+          <div id="game-main-timer" class="timer-display">15:00</div>
+          <div id="game-sub-timer" class="sub-timer">Общее время раунда: 00:00</div>
+        </div>
+      </div>
+
+      <!-- Блок для ВОДЫ / ЗОМБИ (список целей) -->
+      <div id="seeker-panel" class="card dark-card hidden">
+        <div class="panel-header">
+          <h3>Игроки в комнате</h3>
+        </div>
+        <p class="hint">Когда откроется доступ к видеозвонку, выберите прячущегося и запустите встроенный видеозвонок.</p>
+        <button id="btn-seeker-alert-all" type="button" class="btn btn-warning btn-sm" style="margin-bottom:10px;">
+          🔊 Оповестить всех
+        </button>
+        <ul id="seeker-targets-list" class="targets-list"></ul>
+      </div>
+
+      <!-- Блок для ПРЯЧУЩЕГОСЯ -->
+      <div id="hider-panel" class="card dark-card hidden">
+        <h3>Статус пряток</h3>
+        <p id="hider-status-text" class="hider-status">
+          Вы в игре. Держите телефон под рукой и следите за звуковыми оповещениями и входящими видеозвонками.
+        </p>
+        <div id="hider-alert-log" class="alert-log"></div>
+      </div>
+
+      <!-- Управление игрой внизу -->
+      <div class="game-footer-actions">
+        <button id="btn-game-admin" class="btn btn-admin btn-lg hidden">🛡️ Админ-панель</button>
+        <button id="btn-end-game" class="btn btn-danger btn-lg hidden">🏁 Конец игры</button>
+      </div>
+    </section>
+
+    <!-- 7. ЭКРАН «ВЫ ПРОИГРАЛИ» -->
+    <section id="screen-eliminated" class="screen eliminated-screen">
+      <div class="eliminated-box">
+        <div class="eliminated-skull">💀</div>
+        <h1 class="eliminated-title">Вы проиграли</h1>
+        <p id="eliminated-reason" class="eliminated-reason">
+          Вода отметила, что вы не ответили на видеозвонок.
+        </p>
+        <p class="hint">Ожидайте окончания раунда — когда вода или админ нажмёт «Конец игры», вы вернётесь в лобби.</p>
+        <button id="btn-eliminated-admin" class="btn btn-admin btn-lg hidden">🛡️ Админ-панель</button>
+      </div>
+    </section>
+
+    <!-- 8. АДМИН-ПАНЕЛЬ (только niko_admin2233) -->
+    <section id="screen-admin" class="screen dark-screen">
+      <div class="screen-header-row">
+        <h2>🛡️ Админ-панель</h2>
+        <div class="admin-header-actions">
+          <button id="btn-admin-open-devices" class="btn btn-secondary btn-sm hidden" title="Устройства">📱 Устройства</button>
+          <button id="btn-admin-back-to-game" class="btn btn-primary btn-sm">← Выйти из админ-панели</button>
+        </div>
+      </div>
+
+      <div class="card dark-card">
+        <h3>Глобальные настройки таймеров</h3>
+        <div class="admin-grid">
+          <div class="form-group">
+            <label for="admin-alert-min">До 1-го звукового оповещения (мин)</label>
+            <input type="number" id="admin-alert-min" min="0" max="120" step="0.5" value="15" />
+          </div>
+          <div class="form-group">
+            <label for="admin-call-delay-min">До запроса звонка после оповещения (мин)</label>
+            <input type="number" id="admin-call-delay-min" min="0" max="60" step="0.5" value="5" />
+          </div>
+          <div class="form-group">
+            <label for="admin-call-timeout-sec">Ожидание ответа на звонок (сек)</label>
+            <input type="number" id="admin-call-timeout-sec" min="10" max="300" step="5" value="60" />
+          </div>
+          <div class="form-group">
+            <label for="admin-audio-call-duration-sec">Длительность аудиозвонка (сек)</label>
+            <input type="number" id="admin-audio-call-duration-sec" min="5" max="600" step="5" value="60" />
+            <small class="hint">Сохраняется в global_settings и применяется к аудиозвонкам.</small>
+          </div>
+          <div class="form-group">
+            <label for="admin-video-call-duration-sec">Длительность видеозвонка (сек)</label>
+            <input type="number" id="admin-video-call-duration-sec" min="5" max="600" step="5" value="60" />
+            <small class="hint">Сохраняется в global_settings и применяется к новым комнатам и звонкам.</small>
+          </div>
+          <div class="form-group">
+            <label for="admin-seeker-call-duration-sec">Длительность видеозвонка Воды (сек)</label>
+            <input type="number" id="admin-seeker-call-duration-sec" min="5" max="600" step="1" value="5" />
+            <small class="hint">Сохраняется в global_settings и применяется к звонкам Воды (seeker).</small>
+          </div>
+          <div class="form-group">
+            <label for="admin-total-min">Время игры всего (мин, 0 = без лимита)</label>
+            <input type="number" id="admin-total-min" min="0" max="240" step="1" value="45" />
+          </div>
+          <div class="form-group">
+            <label for="admin-signal-duration-sec">Длительность сигнала (сек)</label>
+            <input type="number" id="admin-signal-duration-sec" min="1" max="60" step="1" value="5" />
+          </div>
+        </div>
+        <button id="btn-save-admin-settings" class="btn btn-secondary btn-block">Сохранить настройки</button>
+      </div>
+
+      <div class="card dark-card">
+        <h3>Управление игроками комнаты</h3>
+        <div id="admin-players-container" class="admin-players-list"></div>
+      </div>
+
+      <div class="card dark-card">
+        <h3>💰 Баланс пользователей</h3>
+        <p class="hint" style="margin-top:0;margin-bottom:12px;">
+          Управление балансом друзей и игроков комнаты. Начальный баланс нового пользователя — 15 BYN.
+          Причина операции обязательна. При списании суммы больше баланса — баланс уходит в 0 (не в минус).
+        </p>
+        <div id="admin-balance-list"></div>
+      </div>
+
+      <div class="card dark-card">
+        <h3>Быстрые действия комнаты</h3>
+        <div class="admin-actions-row">
+          <button id="btn-admin-trigger-sound" class="btn btn-warning">🔊 Сигнал всем</button>
+          <button id="btn-admin-end-game" class="btn btn-danger">🏁 Конец игры</button>
+        </div>
+      </div>
+
+      <div class="card dark-card">
+        <h3>📞 Активные звонки</h3>
+        <div id="admin-active-calls" class="admin-active-calls">
+          <p class="hint">Активных звонков нет</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 8.1. РАЗДЕЛ «УСТРОЙСТВА» (только главное устройство админа) -->
+    <section id="screen-admin-devices" class="screen dark-screen">
+      <div class="screen-header-row">
+        <button id="btn-devices-back" class="btn btn-ghost btn-sm">← Назад</button>
+        <h2>📱 Устройства</h2>
+      </div>
+
+      <div class="card dark-card">
+        <div class="device-toggle-row">
+          <div class="device-toggle-text">
+            <strong>Заморозить вход с новых устройств</strong>
+            <p class="hint" style="margin:4px 0 0;">Пока включено, любые попытки входа с чужих устройств блокируются мгновенно.</p>
+          </div>
+          <label class="tg-switch" aria-label="Заморозить вход с новых устройств">
+            <input type="checkbox" id="devices-freeze-toggle" />
+            <span class="tg-switch-slider"></span>
+          </label>
+        </div>
+      </div>
+
+      <div id="devices-pending-box" class="hidden"></div>
+
+      <div class="card dark-card">
+        <h3>Это устройство</h3>
+        <div id="devices-this-device" class="devices-list"></div>
+        <button id="btn-devices-terminate-others" class="btn btn-danger btn-block" style="margin-top:12px;">
+          Завершить все другие сеансы
+        </button>
+      </div>
+
+      <div class="card dark-card">
+        <h3>Активные сессии</h3>
+        <div id="devices-sessions-list" class="devices-list">
+          <p class="hint">Других активных сессий нет.</p>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Тосты для уведомлений -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <script src="firebase.js"></script>
+  <script src="audio.js"></script>
+  <script src="telegram.js"></script>
+  <script src="game.js"></script>
+  <script src="voice-calls.js"></script>
+  <script src="admin.js"></script>
+  <script src="app.js"></script>
+  <script src="friends.js"></script>
+</body>
+</html>
